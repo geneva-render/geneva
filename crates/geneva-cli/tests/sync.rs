@@ -111,12 +111,14 @@ fn check(what: &str, name: &str, out: &Path, want: &Marks) -> Vec<String> {
     problems
 }
 
+static PROBE_RENDERER: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+
 fn run(args: &[&str]) {
     let mut cmd = geneva();
     cmd.args(args);
     if args.first() == Some(&"render") {
-        if let Ok(r) = std::env::var("PROBE_RENDERER") {
-            cmd.args(["--renderer", &r]);
+        if let Some(r) = *PROBE_RENDERER.lock().unwrap() {
+            cmd.args(["--renderer", r]);
         }
     }
     let out = cmd.output().unwrap();
@@ -1377,8 +1379,7 @@ fn a_farm_renders_every_entry_of_outputs() {
 fn probe_parts_against_single_by_hardware_policy() {
     let dir = tempfile::tempdir().unwrap();
     for renderer in ["gpu", "cpu"] {
-        // SAFETY: the probe runs alone (--ignored, one test).
-        unsafe { std::env::set_var("PROBE_RENDERER", renderer) };
+        *PROBE_RENDERER.lock().unwrap() = Some(renderer);
         let hw = renderer;
         let text = format!(
             r#"{{"geneva":"1.0",
