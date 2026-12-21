@@ -1361,3 +1361,58 @@ fn a_farm_renders_every_entry_of_outputs() {
     left.sort();
     assert_eq!(left, ["full.mp4", "poster.jpg", "small.mov", "speech.wav"]);
 }
+
+/// Diagnostic for the macOS CI failures: PSNR of every frame between a
+/// single run and three parts, under each hardware policy, with the
+/// render report that names the encoder. Prints; asserts nothing.
+#[test]
+#[ignore = "diagnostic; run on request"]
+fn probe_parts_against_single_by_hardware_policy() {
+    let dir = tempfile::tempdir().unwrap();
+    for hw in ["auto", "never"] {
+        let text = format!(
+            r#"{{"geneva":"1.0",
+            "output":{{"width":160,"height":90,"fps":24,"duration":"3s",
+                      "encode":{{"video":{{"crf":10,"preset":"ultrafast","hardware":"{hw}"}}}}}},
+            "assets":{{"clip":{{"src":"cfr.mp4"}}}},
+            "layers":[{{"clips":[{{"source":{{"kind":"video","asset":"clip"}},
+                                 "transform":{{"scale":0.75}}}}]}}]}}"#
+        );
+        let timeline = dir.path().join(format!("{hw}.json"));
+        std::fs::write(&timeline, text).unwrap();
+        let single = dir.path().join(format!("{hw}-single.mp4"));
+        let out = geneva()
+            .args(["--format", "json", "render", timeline.to_str().unwrap()])
+            .args(["--assets", corpus().to_str().unwrap()])
+            .args(["-o", single.to_str().unwrap()])
+            .output()
+            .unwrap();
+        eprintln!("[{hw}] report: {}", String::from_utf8_lossy(&out.stdout));
+        let joined = render_in_parts(
+            &timeline,
+            &corpus(),
+            &dir.path().join(format!("{hw}-joined.mp4")),
+            3,
+        );
+        let mut line = String::new();
+        for n in 0..72u64 {
+            line.push_str(&format!("{n}:{:.1} ", frame_psnr(&single, &joined, n)));
+        }
+        eprintln!("[{hw}] single vs parts: {line}");
+        // Two single runs, to see how repeatable the encoder is.
+        let again = dir.path().join(format!("{hw}-again.mp4"));
+        run(&[
+            "render",
+            timeline.to_str().unwrap(),
+            "--assets",
+            corpus().to_str().unwrap(),
+            "-o",
+            again.to_str().unwrap(),
+        ]);
+        let mut line = String::new();
+        for n in [0u64, 23, 24, 25, 26, 47, 48] {
+            line.push_str(&format!("{n}:{:.1} ", frame_psnr(&single, &again, n)));
+        }
+        eprintln!("[{hw}] single vs single: {line}");
+    }
+}
