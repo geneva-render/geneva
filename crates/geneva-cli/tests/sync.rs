@@ -112,7 +112,14 @@ fn check(what: &str, name: &str, out: &Path, want: &Marks) -> Vec<String> {
 }
 
 fn run(args: &[&str]) {
-    let out = geneva().args(args).output().unwrap();
+    let mut cmd = geneva();
+    cmd.args(args);
+    if args.first() == Some(&"render") {
+        if let Ok(r) = std::env::var("PROBE_RENDERER") {
+            cmd.args(["--renderer", &r]);
+        }
+    }
+    let out = cmd.output().unwrap();
     assert!(
         out.status.success(),
         "geneva {}: {}",
@@ -1369,11 +1376,14 @@ fn a_farm_renders_every_entry_of_outputs() {
 #[ignore = "diagnostic; run on request"]
 fn probe_parts_against_single_by_hardware_policy() {
     let dir = tempfile::tempdir().unwrap();
-    for hw in ["auto", "never"] {
+    for renderer in ["gpu", "cpu"] {
+        // SAFETY: the probe runs alone (--ignored, one test).
+        unsafe { std::env::set_var("PROBE_RENDERER", renderer) };
+        let hw = renderer;
         let text = format!(
             r#"{{"geneva":"1.0",
             "output":{{"width":160,"height":90,"fps":24,"duration":"3s",
-                      "encode":{{"video":{{"crf":10,"preset":"ultrafast","hardware":"{hw}"}}}}}},
+                      "encode":{{"video":{{"crf":10,"preset":"ultrafast"}}}}}},
             "assets":{{"clip":{{"src":"cfr.mp4"}}}},
             "layers":[{{"clips":[{{"source":{{"kind":"video","asset":"clip"}},
                                  "transform":{{"scale":0.75}}}}]}}]}}"#
@@ -1383,6 +1393,7 @@ fn probe_parts_against_single_by_hardware_policy() {
         let single = dir.path().join(format!("{hw}-single.mp4"));
         let out = geneva()
             .args(["--format", "json", "render", timeline.to_str().unwrap()])
+            .args(["--renderer", renderer])
             .args(["--assets", corpus().to_str().unwrap()])
             .args(["-o", single.to_str().unwrap()])
             .output()
