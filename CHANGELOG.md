@@ -6,6 +6,21 @@ version it was written for; within 1.x the format only gains optional
 fields, so a document keeps meaning what it meant. Before 1.0, minor
 versions changed the format freely.
 
+## Unreleased
+
+### Fixed
+
+- **A video frame read just before a seek's landing point showed the
+  next frame.** After a seek, the first decoded frame was taken to
+  cover every earlier time back to zero, so asking next for an earlier
+  time returned it instead of seeking back. This happened when the
+  frame after the one asked for was a keyframe and was read first: on
+  the GPU renderer, which prepares the next frame before the current
+  one, the first frame of a render could show the second frame of its
+  source; and two clips of one source read out of order could do the
+  same. The first frame after a seek now covers times back to the one
+  asked for, and anything earlier seeks again.
+
 ## 1.6.0 (2026-10-15)
 
 ### Fixed

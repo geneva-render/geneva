@@ -621,9 +621,13 @@ impl VideoReader {
             };
             if pts <= t + slack || self.current.is_none() {
                 // The first frame after a seek is shown even for times before
-                // its timestamp, so `from` covers everything up to it.
+                // its timestamp, down to the time that was asked for: a
+                // source starting late shows its first frame from the
+                // start. Earlier than that is not known to be this frame
+                // (the seek may have landed on a keyframe right after the
+                // one asked for later), so it seeks again.
                 let from = if self.current.is_none() {
-                    Ratio::ZERO.min(pts)
+                    t.min(pts)
                 } else {
                     pts
                 };

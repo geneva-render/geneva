@@ -67,6 +67,21 @@ fn video_frames_are_decoded_in_any_order() {
 }
 
 #[test]
+fn a_frame_asked_for_after_the_one_a_seek_landed_on_is_decoded_again() {
+    // In the sync clip frames 48 and 49 are both keyframes, and only 48
+    // is white. Opening at 49 seeks straight to it; asking for 48 after
+    // that must seek back, not keep showing 49.
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/media/sync/cfr.mp4");
+    let at = |n: i64| Ratio::from_int(n) / Ratio::from_int(24);
+    let mut reader = VideoReader::open(&path, ColorTags::default()).unwrap();
+    let in_order = reader.frame_at(at(48)).unwrap().clone();
+    let mut reader = VideoReader::open(&path, ColorTags::default()).unwrap();
+    reader.frame_at(at(49)).unwrap();
+    let backwards = reader.frame_at(at(48)).unwrap();
+    assert_eq!(backwards.pixels, in_order.pixels);
+}
+
+#[test]
 fn a_frame_fetched_shrunk_is_the_whole_frame_made_smaller() {
     let mut reader = VideoReader::open(&clip(), ColorTags::default()).unwrap();
     let t = Ratio::new(1, 2);
