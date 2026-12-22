@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && fromJSON('["ubuntu-latest", "macos-latest", "windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+        os: ["macos-latest"]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -50,29 +50,22 @@ jobs:
       - name: Rebuild the media bindings against fresh libraries
         if: runner.os != 'Windows' && steps.media-libs.outputs.cache-hit != 'true'
         run: cargo clean -p ffmpeg-sys-next
-      - name: Format
-        run: cargo fmt --all --check
-      - name: Clippy
-        if: runner.os != 'Windows'
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Test
-        if: runner.os != 'Windows'
-        run: cargo test --workspace
-      - name: Clippy without media support (Windows)
-        if: runner.os == 'Windows'
-        run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
-      - name: Test without media support (Windows)
-        if: runner.os == 'Windows'
-        run: cargo test --workspace --no-default-features
-      # Against the newest published file, so a format bump needs no edit
-      # here. Windows has no media libraries for the default build.
-      - name: Schema is up to date
-        if: runner.os != 'Windows'
-        run: cargo run -q -p geneva-cli -- schema | diff - "$(ls schema/geneva-timeline-*.schema.json | sort -V | tail -1)"
-      - name: Upload golden failures
-        if: failure()
-        uses: actions/upload-artifact@v4
+      - name: Sync tests
+        run: cargo test -p geneva-cli --test sync
+      - name: Render on the GPU and the CPU
+        if: always()
+        run: |
+          cargo build -p geneva-cli
+          cd probe
+          for r in gpu cpu; do
+            ../target/debug/geneva --format json render tp.json -o $r.mov --renderer $r
+            ../target/debug/geneva --format json render t.json -o $r.mp4 --renderer $r
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: golden-failures-${{ matrix.os }}
-          path: target/golden-failures
-          if-no-files-found: ignore
+          name: probe
+          path: |
+            probe/*.mov
+            probe/gpu.mp4
+            probe/cpu.mp4

@@ -1,0 +1,5 @@
+{"geneva":"1.0",
+ "output":{"width":160,"height":90,"fps":24,"duration":"3s",
+           "encode":{"video":{"codec":"png"}}},
+ "assets":{"clip":{"src":"cfr.mp4"}},
+ "layers":[{"clips":[{"source":{"kind":"video","asset":"clip"},"transform":{"scale":0.75}}]}]}
