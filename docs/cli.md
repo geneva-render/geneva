@@ -230,7 +230,11 @@ Lambda, and the image for the last three: [farm.md](farm.md).
 What is different from one `render`, for `join` and `farm` alike:
 
 - Every part is encoded by the CPU renderer's path (or the direct path
-  where the picture is a source's own). The `copy`, `copy-picture` and
+  where the picture is a source's own). A single render on a machine
+  with a GPU composites there, and the two renderers differ by a few
+  levels along the edges of scaled pictures (54.5 dB PSNR on the test
+  clip's bright frames, up to 5 levels in 255), so such a render and a
+  farmed one are close but not identical. The `copy`, `copy-picture` and
   `smart` [modes](#output-modes) are not used, so a timeline that one
   render would copy is slower and larger in parts.
 - Each part restarts the encoder's rate control, so the bits differ

@@ -20,6 +20,13 @@ versions changed the format freely.
   source; and two clips of one source read out of order could do the
   same. The first frame after a seek now covers times back to the one
   asked for, and anything earlier seeks again.
+- **On macOS the GPU renderer drew one edge of a scaled picture at the
+  wrong coverage.** A subsample lying exactly on a clip's edge, which
+  the CPU renderer computes exactly, came out a few ulps outside on
+  Metal, so a whole row of edge pixels got half coverage instead of
+  three quarters (188 instead of 225 on a white edge over black). Edges
+  are now compared on a 1/1024 grid, and Metal draws them as the CPU
+  and the Vulkan software device do.
 
 ## 1.6.0 (2026-10-15)
 

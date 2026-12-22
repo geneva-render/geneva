@@ -1329,13 +1329,34 @@ fn a_farm_renders_every_entry_of_outputs() {
             assert!(psnr > 40.0, "{name} frame {n}: {psnr:.1} dB");
         }
     }
-    for name in ["poster.jpg", "speech.wav"] {
-        assert_eq!(
-            std::fs::read(single.join(name)).unwrap(),
-            std::fs::read(farmed.join(name)).unwrap(),
-            "{name}"
-        );
-    }
+    // The farm draws on the CPU; a single run on a machine with a GPU
+    // draws there, and the two differ by a few levels along the clip's
+    // edges, so the poster is compared as a picture.
+    let poster = |dir: &Path| {
+        use geneva_render::AssetSource;
+        geneva_media::MediaAssets::new(dir)
+            .image_at("poster.jpg")
+            .unwrap()
+            .pixels
+            .clone()
+    };
+    let (x, y) = (poster(&single), poster(&farmed));
+    let mse: f64 = x
+        .iter()
+        .zip(&y)
+        .map(|(p, q)| {
+            let d = |u: f32, v: f32| f64::from(u - v).powi(2);
+            (d(p.r, q.r) + d(p.g, q.g) + d(p.b, q.b)) / 3.0
+        })
+        .sum::<f64>()
+        / x.len() as f64;
+    let psnr = 10.0 * (1.0 / mse.max(1e-12)).log10();
+    assert!(psnr > 40.0, "poster.jpg: {psnr:.1} dB");
+    assert_eq!(
+        std::fs::read(single.join("speech.wav")).unwrap(),
+        std::fs::read(farmed.join("speech.wav")).unwrap(),
+        "speech.wav"
+    );
     // By hand, a part of one entry takes that entry's size.
     let part = dir.path().join("part.mov");
     run(&[
