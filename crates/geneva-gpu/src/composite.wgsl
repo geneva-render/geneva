@@ -253,10 +253,22 @@ fn rounded_rect(u: f32, v: f32, w: f32, h: f32, radius: f32) -> f32 {
 
 // The paint's color at a point of its box, transparent outside the
 // geometry (Paint::sample).
+// A paint coordinate for comparing with an edge. `inverse` can come out
+// a few ulps off where the CPU renderer's f64 is exact (Metal divides by
+// multiplying with the reciprocal), so a subsample lying exactly on a
+// clip's edge could fall on either side of it: on macOS a whole row of
+// edge pixels came out at half coverage instead of three quarters. On
+// a 1/1024 grid such a point is where the CPU puts it.
+fn on_grid(v: f32) -> f32 {
+    return round(v * 1024.0) / 1024.0;
+}
+
 fn paint(u: f32, v: f32) -> vec4<f32> {
     let w = clip.size.x;
     let h = clip.size.y;
-    if u < 0.0 || v < 0.0 || u >= w || v >= h {
+    let gu = on_grid(u);
+    let gv = on_grid(v);
+    if gu < 0.0 || gv < 0.0 || gu >= w || gv >= h {
         return vec4<f32>(0.0);
     }
     switch clip.kind {
@@ -344,7 +356,9 @@ fn sample_at(x: f32, y: f32) -> vec4<f32> {
     let cy = clip.window.y;
     let w = clip.window.z;
     let h = clip.window.w;
-    if p.x < cx || p.y < cy || p.x >= cx + w || p.y >= cy + h {
+    let gx = on_grid(p.x);
+    let gy = on_grid(p.y);
+    if gx < cx || gy < cy || gx >= cx + w || gy >= cy + h {
         return vec4<f32>(0.0);
     }
     let color = paint(p.x, p.y);
