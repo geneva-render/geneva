@@ -176,10 +176,6 @@ A document that writes several files, such as a 1080p and a 720p version, works 
 - [Architecture](docs/architecture.md)
 - [Changelog](CHANGELOG.md)
 
-## How this was built
-
-The code, tests and docs were written almost entirely by AI models (Fable and Opus) under my guidance. This is stated so you can decide how much to trust the code.
-
 ## Building from source
 
 ```sh
