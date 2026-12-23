@@ -38,10 +38,11 @@ geneva trim match.mp4 -o goal.mp4 --from 41:10 --to 41:40
 geneva concat day1.mp4 day2.mp4 -o trip.mp4 --crossfade 1s
 geneva convert talk.mov -o talk.mp4 --for web
 geneva subtitles talk.mp4 -o talk-subbed.mp4 --burn talk.srt
+geneva subtitles talk.mp4 -o talk-tracks.mp4 --embed en=talk.srt
 geneva probe talk.mp4
 ```
 
-Each command is turned into a JSON document and rendered. `--show-timeline` prints it. All commands: [docs/cli.md](docs/cli.md).
+Each command except `subtitles --embed`, which only copies, is turned into a JSON document and rendered. `--show-timeline` prints it. All commands: [docs/cli.md](docs/cli.md).
 
 ## A document
 

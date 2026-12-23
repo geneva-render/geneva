@@ -85,6 +85,47 @@ impl Progress {
         }
     }
 
+    /// Reports `done` of `total` bytes copied, at the same pace and in the
+    /// same shape as frames, for work that has no frames to count.
+    pub fn bytes(&self, done: u64, total: u64) {
+        let interval = match self.format {
+            ProgressFormat::Human => HUMAN_INTERVAL,
+            ProgressFormat::Json => JSON_INTERVAL,
+            ProgressFormat::Silent => return,
+        };
+        let now = Instant::now();
+        let recent = |last| now.duration_since(last) < interval;
+        if !self.last.get().is_some_and(recent) {
+            self.write_bytes(done, total, now);
+        }
+    }
+
+    /// Reports a finished copy, closing the line a person reads.
+    pub fn finish_bytes(&self, done: u64, total: u64) {
+        if self.format == ProgressFormat::Silent {
+            return;
+        }
+        self.write_bytes(done, total, Instant::now());
+        if self.format == ProgressFormat::Human {
+            eprintln!();
+        }
+    }
+
+    fn write_bytes(&self, done: u64, total: u64, now: Instant) {
+        self.last.set(Some(now));
+        let elapsed = now.duration_since(self.started).as_secs_f64();
+        match self.format {
+            ProgressFormat::Human => eprint!("\r{} of {} MB", done >> 20, total >> 20),
+            // The field is the one a caller already reads; "unit" says
+            // what it counts.
+            ProgressFormat::Json => {
+                let line = progress_line(done, total, 0.0, elapsed);
+                eprintln!("{}", line.replacen('{', "{\"unit\":\"bytes\",", 1));
+            }
+            ProgressFormat::Silent => {}
+        }
+    }
+
     fn write(&self, done: u64, total: u64, fps: f64, now: Instant) {
         self.last.set(Some(now));
         let elapsed = now.duration_since(self.started).as_secs_f64();

@@ -8,6 +8,21 @@ versions changed the format freely.
 
 ## Unreleased
 
+### Added
+
+- **`geneva subtitles --embed [LANG=]FILE` adds subtitle tracks without
+  re-encoding.** Every video and audio packet is copied and nothing is
+  decoded; each `.srt` or `.vtt` becomes a track in an MP4, M4V, MOV or
+  MKV. `:name=`, `:sdh` and `:forced` after the file describe a track,
+  `--default` picks the one that is on, `--source-subtitles drop` leaves
+  the source's own out, and `--allow-empty` accepts a file with no cues.
+  New codes E460 to E466 and W460 to W463. Limits are in `docs/cli.md`.
+
+### Changed
+
+- `subtitles --add` writes the right three-letter code for every
+  language with a two-letter one, where it knew a short list before.
+
 ### Fixed
 
 - **A video frame read just before a seek's landing point showed the

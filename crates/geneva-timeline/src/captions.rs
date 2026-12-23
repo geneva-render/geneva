@@ -140,8 +140,57 @@ pub fn parse(text: &str) -> Result<Vec<Cue>, CaptionError> {
     }
 }
 
+/// A cue as it stands in the file, before anything is refused or placed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileCue {
+    /// The cue. Its end may be at or before its start.
+    pub cue: Cue,
+    /// Whether settings followed its times: a WebVTT cue's placement,
+    /// understood or not, or the coordinates some SubRip files carry.
+    pub settings: bool,
+}
+
+/// Parses SubRip or WebVTT text as [`parse`] does, keeping a cue that
+/// ends before it starts instead of refusing the file, for a caller that
+/// skips such cues and counts them.
+pub fn parse_file_cues(text: &str) -> Result<Vec<FileCue>, CaptionError> {
+    let text = text.trim_start_matches('\u{feff}');
+    if text.trim_start().starts_with("WEBVTT") {
+        webvtt_cues(text)
+    } else {
+        srt_cues(text)
+    }
+}
+
+/// The cues of a parsed file, or an error for one that ends before it
+/// starts.
+fn in_order(cues: Vec<FileCue>) -> Result<Vec<Cue>, CaptionError> {
+    cues.into_iter()
+        .map(|c| {
+            if c.cue.end < c.cue.start {
+                return Err(bad(format!(
+                    "cue ends before it starts: \"{} --> {}\"",
+                    stamp(c.cue.start, '.'),
+                    stamp(c.cue.end, '.')
+                )));
+            }
+            Ok(c.cue)
+        })
+        .collect()
+}
+
+/// Whether anything follows the end time on a timing line.
+fn has_settings(line: &str) -> bool {
+    line.split_once("-->")
+        .is_some_and(|(_, rest)| rest.split_whitespace().nth(1).is_some())
+}
+
 /// Parses SubRip text.
 pub fn parse_srt(text: &str) -> Result<Vec<Cue>, CaptionError> {
+    in_order(srt_cues(text)?)
+}
+
+fn srt_cues(text: &str) -> Result<Vec<FileCue>, CaptionError> {
     let mut cues = Vec::new();
     for block in blocks(text) {
         let mut lines = block.iter().copied();
@@ -157,7 +206,10 @@ pub fn parse_srt(text: &str) -> Result<Vec<Cue>, CaptionError> {
         }
         let (start, end) = timing(line)?;
         let body: Vec<&str> = lines.collect();
-        cues.push(Cue::plain(start, end, body.join("\n")));
+        cues.push(FileCue {
+            cue: Cue::plain(start, end, body.join("\n")),
+            settings: has_settings(line),
+        });
     }
     Ok(cues)
 }
@@ -165,6 +217,10 @@ pub fn parse_srt(text: &str) -> Result<Vec<Cue>, CaptionError> {
 /// Parses WebVTT text. Header, `NOTE`, `STYLE` and `REGION` blocks are
 /// skipped; a cue's settings are kept.
 pub fn parse_webvtt(text: &str) -> Result<Vec<Cue>, CaptionError> {
+    in_order(webvtt_cues(text)?)
+}
+
+fn webvtt_cues(text: &str) -> Result<Vec<FileCue>, CaptionError> {
     let mut cues = Vec::new();
     let mut first = true;
     for block in blocks(text) {
@@ -184,7 +240,10 @@ pub fn parse_webvtt(text: &str) -> Result<Vec<Cue>, CaptionError> {
         let (start, end) = timing(block[pos])?;
         let mut cue = Cue::plain(start, end, block[pos + 1..].join("\n"));
         cue.place = settings(block[pos]);
-        cues.push(cue);
+        cues.push(FileCue {
+            cue,
+            settings: has_settings(block[pos]),
+        });
     }
     Ok(cues)
 }
@@ -256,9 +315,6 @@ fn timing(line: &str) -> Result<(Ratio, Ratio), CaptionError> {
     let b = rest.split_whitespace().next().unwrap_or("");
     let start = timestamp(a.trim())?;
     let end = timestamp(b.trim())?;
-    if end < start {
-        return Err(bad(format!("cue ends before it starts: {line:?}")));
-    }
     Ok((start, end))
 }
 

@@ -16,6 +16,7 @@ pub mod chunks;
 #[cfg(feature = "media")]
 mod codecs;
 pub mod convert;
+pub mod embed;
 mod info;
 #[cfg(feature = "media")]
 mod levels;

@@ -982,6 +982,169 @@ fn subtitles_attach_as_streams_and_extract_again() {
     assert!(text.contains("00:00:01.000 --> 00:00:01.800\nWorld"));
 }
 
+/// Two subtitle files beside the clip they go with.
+#[cfg(feature = "media")]
+fn embed_fixture() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("en.srt"),
+        "1\n00:00:00,200 --> 00:00:00,900\nHello <i>there</i>\n\n\
+         2\n00:00:00,700 --> 00:00:01,800\nWorld\n\n\
+         3\n00:01:00,000 --> 00:01:01,000\nAfter the end\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("pt.vtt"),
+        "WEBVTT\n\n00:00.200 --> 00:00.900 line:10%\nOl\u{e1}\n",
+    )
+    .unwrap();
+    std::fs::copy(media_dir().join("clip.mp4"), dir.path().join("clip.mp4")).unwrap();
+    dir
+}
+
+#[test]
+#[cfg(feature = "media")]
+fn subtitles_embed_adds_tracks_and_reports_each() {
+    let dir = embed_fixture();
+    for name in ["out.mp4", "out.mov", "out.mkv"] {
+        let result = geneva()
+            .current_dir(&dir)
+            .args(["--format", "json", "subtitles", "clip.mp4", "-o", name])
+            .args(["--embed", "en=en.srt:sdh"])
+            .args(["--embed", "pt-BR=pt.vtt:name=Brasil: legendas"])
+            .args(["--default", "pt-BR"])
+            .output()
+            .unwrap();
+        let progress = String::from_utf8_lossy(&result.stderr);
+        assert!(result.status.success(), "{name}: {progress}");
+        let last = progress.lines().last().unwrap();
+        let last: serde_json::Value = serde_json::from_str(last).unwrap();
+        assert_eq!(last["event"], "progress", "{name}");
+        assert_eq!(last["unit"], "bytes", "{name}");
+        assert_eq!(last["frames"], last["total"], "{name}");
+
+        let doc: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(doc["mode"], "copy", "{name}");
+        let size = std::fs::metadata(dir.path().join(name)).unwrap().len();
+        assert_eq!(doc["bytes"], size, "{name}");
+        assert_eq!(doc["streams"].as_array().unwrap().len(), 2, "{name}");
+        let tracks = &doc["subtitles"];
+        assert_eq!(tracks[0]["language"], "en", "{name}");
+        assert_eq!(tracks[0]["sdh"], true, "{name}");
+        assert_eq!(tracks[0]["default"], false, "{name}");
+        assert_eq!(tracks[0]["cues_read"], 3, "{name}");
+        assert_eq!(tracks[0]["cues_written"], 2, "{name}");
+        assert_eq!(tracks[1]["name"], "Brasil: legendas", "{name}");
+        assert_eq!(tracks[1]["default"], true, "{name}");
+        let codes: Vec<_> = doc["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["code"].as_str().unwrap())
+            .collect();
+        // Matroska stores overlapping cues as they are.
+        let expected: &[&str] = if name == "out.mkv" {
+            &["W462", "W461"]
+        } else {
+            &["W460", "W462", "W461"]
+        };
+        assert_eq!(codes, expected, "{name}");
+
+        let back = dir.path().join("back.srt");
+        run_json(
+            &["subtitles", "--extract", "-o"],
+            &[&back, &dir.path().join(name)],
+        );
+        let text = std::fs::read_to_string(back).unwrap();
+        for word in ["Hello", "there", "World"] {
+            assert!(text.contains(word), "{name}: {text}");
+        }
+    }
+}
+
+#[test]
+#[cfg(feature = "media")]
+fn subtitles_embed_refuses_before_writing() {
+    let dir = embed_fixture();
+    std::fs::write(
+        dir.path().join("latin.srt"),
+        b"1\n00:00:00,000 --> 00:00:01,000\ncaf\xe9\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("empty.srt"), "").unwrap();
+    let refused = |args: &[&str], code: &str, exit: i32| {
+        let result = geneva()
+            .current_dir(&dir)
+            .args(["--format", "json", "subtitles", "clip.mp4"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(exit), "{args:?}");
+        let doc: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(doc["ok"], false, "{args:?}");
+        assert_eq!(doc["diagnostics"][0]["code"], code, "{args:?}");
+        assert!(!dir.path().join("out.mp4").exists(), "{args:?}");
+        doc["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let message = refused(&["-o", "out.mp4", "--embed", "en=latin.srt"], "E461", 1);
+    assert!(message.contains("offset 35"), "{message}");
+    refused(&["-o", "out.mp4", "--embed", "en=none.srt"], "E461", 1);
+    refused(&["-o", "out.mp4", "--embed", "en=empty.srt"], "E465", 1);
+    refused(&["-o", "out.mp4", "--embed", "e_n=en.srt"], "E463", 1);
+    refused(&["-o", "out.webm", "--embed", "en=en.srt"], "E464", 1);
+    refused(
+        &["-o", "out.mp4", "--embed", "en=en.srt", "--default", "fr"],
+        "E464",
+        1,
+    );
+    refused(
+        &["-o", "out.mp4", "--embed", "en=en.srt", "--crf", "20"],
+        "E462",
+        1,
+    );
+    refused(
+        &["-o", "out.mp4", "--embed", "en=en.srt", "--burn", "en.srt"],
+        "E462",
+        1,
+    );
+    refused(&["-o", "clip.mp4", "--embed", "en=en.srt"], "E466", 3);
+
+    geneva()
+        .current_dir(&dir)
+        .args(["subtitles", "clip.mp4", "-o", "out.mp4", "--allow-empty"])
+        .args(["--embed", "en=empty.srt"])
+        .assert()
+        .success();
+}
+
+/// A codec the output's format has no place for is named, with a format
+/// that has one.
+#[test]
+#[cfg(feature = "media")]
+fn subtitles_embed_names_a_codec_the_container_does_not_carry() {
+    let dir = embed_fixture();
+    let source = dir.path().join("prores.mov");
+    run_json(
+        &["convert", "--codec", "prores", "-o"],
+        &[&source, &media_dir().join("clip.mp4")],
+    );
+    let result = geneva()
+        .current_dir(&dir)
+        .args(["--format", "json", "subtitles", "prores.mov"])
+        .args(["-o", "out.mp4", "--embed", "en=en.srt"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    let doc: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let found = &doc["diagnostics"][0];
+    assert_eq!(found["code"], "E460");
+    assert!(found["help"].as_str().unwrap().contains(".mov"));
+    assert!(!dir.path().join("out.mp4").exists());
+}
+
 #[test]
 #[cfg(feature = "media")]
 fn a_subtitle_stream_stops_where_the_output_does() {

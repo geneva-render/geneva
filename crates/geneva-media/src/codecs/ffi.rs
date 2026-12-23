@@ -33,6 +33,97 @@ pub fn clear_codec_tag(params: &mut Parameters) {
     }
 }
 
+/// The container's own code for a stream's codec, `hvc1` for one, as the
+/// four letters it is made of.
+#[allow(unsafe_code)]
+pub fn codec_tag(params: &Parameters) -> [u8; 4] {
+    // SAFETY: as above; `codec_tag` is a plain integer field.
+    unsafe { (*params.as_ptr()).codec_tag.to_le_bytes() }
+}
+
+/// Sets the code the muxer writes for a stream's codec.
+#[allow(unsafe_code)]
+pub fn set_codec_tag(params: &mut Parameters, tag: [u8; 4]) {
+    // SAFETY: as above; `codec_tag` is a plain integer field.
+    unsafe {
+        (*params.as_mut_ptr()).codec_tag = u32::from_le_bytes(tag);
+    }
+}
+
+/// How an audio stream is cut into packets.
+pub struct AudioFraming {
+    /// Samples in each packet, 0 when they vary or it is not known.
+    pub samples: u32,
+    /// Samples a second.
+    pub rate: u32,
+    /// Samples at the start that only prime the decoder.
+    pub padding: u32,
+}
+
+/// How an audio stream is cut into packets, from its parameters.
+#[allow(unsafe_code)]
+pub fn audio_framing(params: &Parameters) -> AudioFraming {
+    // SAFETY: as above; all are plain integer fields.
+    unsafe {
+        let raw = &*params.as_ptr();
+        AudioFraming {
+            samples: raw.frame_size.max(0) as u32,
+            rate: raw.sample_rate.max(0) as u32,
+            padding: raw.initial_padding.max(0) as u32,
+        }
+    }
+}
+
+/// Gives an output stream the marks (default, forced, for the hard of
+/// hearing) in `disposition`.
+#[allow(unsafe_code)]
+pub fn set_disposition(
+    stream: &mut ffmpeg_next::format::stream::StreamMut,
+    disposition: ffmpeg_next::format::stream::Disposition,
+) {
+    // SAFETY: `stream` wraps a valid `AVStream` of an output whose header
+    // is not written yet; `disposition` is a plain integer field.
+    unsafe {
+        (*stream.as_mut_ptr()).disposition = disposition.bits();
+    }
+}
+
+/// Gives an output stream the pixel shape of the input stream it copies.
+#[allow(unsafe_code)]
+pub fn copy_pixel_shape(
+    to: &mut ffmpeg_next::format::stream::StreamMut,
+    from: &ffmpeg_next::format::stream::Stream,
+) {
+    // SAFETY: both wrap valid `AVStream`s whose `codecpar` is never null;
+    // `sample_aspect_ratio` is a plain pair of integers in each.
+    unsafe {
+        let shape = (*from.as_ptr()).sample_aspect_ratio;
+        if shape.num > 0 && shape.den > 0 {
+            let raw = &mut *to.as_mut_ptr();
+            raw.sample_aspect_ratio = shape;
+            (*raw.codecpar).sample_aspect_ratio = shape;
+        }
+    }
+}
+
+/// Whether the muxer called `name` has a code for a codec.
+#[allow(unsafe_code)]
+pub fn muxer_knows(name: &std::ffi::CStr, codec: ffmpeg_next::codec::Id) -> bool {
+    // SAFETY: `name` is a terminated string that outlives the call, and
+    // null stands for the arguments not given. The result is null or one
+    // of the library's static descriptors, which the query only reads.
+    unsafe {
+        let format =
+            ffmpeg_next::ffi::av_guess_format(name.as_ptr(), std::ptr::null(), std::ptr::null());
+        !format.is_null()
+            && ffmpeg_next::ffi::avformat_query_codec(
+                format,
+                codec.into(),
+                ffmpeg_next::ffi::FF_COMPLIANCE_UNOFFICIAL,
+            ) == 1
+    }
+}
+
 /// Closes an output's file once its trailer is written, ahead of the
 /// output itself being dropped (which then has nothing left to close).
 #[allow(unsafe_code)]

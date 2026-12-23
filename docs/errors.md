@@ -112,6 +112,17 @@ result is not what was intended. Notes are informational.
 | E453 | A caption file could not be read: it is not there, it is not a format geneva reads (`.srt`, `.vtt`, or the `.json` a speech recogniser writes), it did not parse, no words could be found in it, or its word times are plainly milliseconds rather than seconds. |
 | W453 | A `highlight` was asked for on a file that times whole cues rather than words, so nothing is picked out as it is said; or a caption file parsed but holds no cues. |
 | N453 | (note, `validate --probe`) How many cues were read from a caption file, and where they came from; also when a `margin` puts captions inside the title-safe inset. Reading the file is what counts them, so a plain `validate`, which does not open assets, does not report it. |
+| E460 | (`subtitles --embed`) A stream of the source is in a codec the output's container does not carry. The message names the stream, the help a container that would work. Nothing is transcoded. |
+| E461 | (`subtitles --embed`) A subtitle file could not be read: it is not there, is not `.srt` or `.vtt`, does not parse, or is not UTF-8, in which case the message gives the offset of the first bad byte. Also a cue too long for the format. |
+| E462 | `--embed` was given with `--burn` or with an option that implies an encode. |
+| E463 | (`subtitles --embed`) A language is not a BCP 47 tag such as `en`, `pt-BR` or `zh-Hant`. |
+| E464 | (`subtitles --embed`) `--default` names a language no subtitle track is in, or the output is not `.mp4`, `.m4v`, `.mov` or `.mkv`. |
+| E465 | (`subtitles --embed`) A subtitle file has no cues with text to show. `--allow-empty` writes the track anyway. |
+| E466 | (`subtitles --embed`) The output could not be written: it is the source itself, or the system refused. Exit 3. |
+| W460 | (`subtitles --embed`) Cues of a file overlap. An MP4 or MOV track shows one text at a time, so while they overlap one sample holds them all, one under the other. No text is lost. |
+| W461 | (`subtitles --embed`) Cues of a file had a position, colour, font or voice. The text is kept, those are not. Bold, italic and underline are. |
+| W462 | (`subtitles --embed`) Cues of a file were left out: no text, an end at or before the start, or a start after the video ends. The message counts each. |
+| W463 | (`subtitles --embed`) A track or a piece of metadata of the source has no place in the output; the message names it. |
 | W401 | Output width or height is odd; most codecs need even dimensions. |
 | W402 | `subtitles --burn` found no cues in the file; the picture is written unchanged. |
 | W403 | A burned-in subtitle cue extends off-screen. The message gives the box size and by how much it leaves the frame; the path names the clip. |

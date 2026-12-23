@@ -8,6 +8,7 @@ mod ffi;
 mod h264;
 mod packets;
 mod probe;
+mod remux;
 mod scale;
 mod smartcut;
 mod subtitle_streams;
@@ -34,6 +35,7 @@ pub use ffi::HdrMetadata;
 pub use ffmpeg_next::Packet;
 pub use packets::packet_map;
 pub use probe::{hdr_metadata_of, probe};
+pub(crate) use remux::embed as embed_by_packets;
 pub use scale::PlaneScaler;
 pub use smartcut::{
     AudioCopy, AudioGrid, AudioSegment, CopiedPacket, Segment, SmartPlan, SourceStream,
@@ -70,6 +72,40 @@ fn read_packet(
 ) -> Result<(), ffmpeg_next::Error> {
     *packet = ffmpeg_next::Packet::empty();
     packet.read(ictx)
+}
+
+/// A packet's bytes, and its presentation time in seconds.
+#[cfg(test)]
+pub(crate) type TimedPacket = (Vec<u8>, f64);
+
+/// What is in the picture and sound of a file: for each stream, its kind
+/// and its packets.
+#[cfg(test)]
+pub(crate) fn read_packets(path: &Path) -> Vec<(&'static str, Vec<TimedPacket>)> {
+    use ffmpeg_next::media::Type;
+    init();
+    let mut input = ffmpeg_next::format::input(path).unwrap();
+    let mut streams: Vec<_> = input
+        .streams()
+        .map(|s| {
+            let kind = match s.parameters().medium() {
+                Type::Video => Some("video"),
+                Type::Audio => Some("audio"),
+                _ => None,
+            };
+            (kind, f64::from(s.time_base()), Vec::new())
+        })
+        .collect();
+    let mut packet = Packet::empty();
+    while read_packet(&mut packet, &mut input).is_ok() {
+        let (_, base, packets) = &mut streams[packet.stream()];
+        let pts = packet.pts().unwrap_or_default() as f64 * *base;
+        packets.push((packet.data().unwrap_or_default().to_vec(), pts));
+    }
+    streams
+        .into_iter()
+        .filter_map(|(kind, _, packets)| Some((kind?, packets)))
+        .collect()
 }
 
 fn open_error(path: &Path, e: ffmpeg_next::Error) -> MediaError {

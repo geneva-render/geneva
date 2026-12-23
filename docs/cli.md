@@ -468,6 +468,7 @@ One operation:
 | Operation | Output |
 | --- | --- |
 | `--add FILE` (repeatable) `[--language CODE]...` | `.srt` or `.vtt` attached as text streams; languages pair with files in order. Picture and sound copied when possible. |
+| `--embed [LANG=]FILE` (repeatable) | `.srt` or `.vtt` added as tracks to a copy of the whole file; [below](#subtitle-tracks-without-re-encoding). |
 | `--burn FILE` | Cues drawn into the picture. `.srt`, `.vtt`, or a speech recognizer's `.json`; words grouped into cues of at most two lines. |
 | `--extract [--track N]` | Subtitle stream `N` (default 0) as `.srt` or `.vtt`, by extension. Text subtitles only. |
 
@@ -492,6 +493,62 @@ geneva subtitles talk.mp4 -o burned.mp4 --burn transcript.json --highlight "#ffd
 geneva subtitles talk.mp4 -o burned.mp4 --burn en.srt --style '{"font": "600 40px Inter", "background": "#00000080", "padding": "8px"}'
 geneva subtitles talk.mkv -o fr.vtt --extract --track 1
 ```
+
+#### Subtitle tracks without re-encoding
+
+```sh
+geneva subtitles talk.mp4 -o talk-subs.mp4 \
+  --embed en-US=talk.en.srt \
+  --embed it-IT=talk.it.srt:name="Italiano" \
+  --default en-US
+```
+
+`--embed` copies every video and audio packet of the source with its
+timestamps and adds each file as a track the viewer can switch on.
+Nothing is decoded, so sources geneva has no decoder for work too. It
+differs from `--add`, which goes through a timeline: that keeps one
+audio track, and renders when a copy is not possible.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `--embed [LANG=]FILE` | | A track, written in the order given. `LANG` is a BCP 47 tag; without it the language is `und`. A file with a `=` in its name is written `./a=b.srt`. |
+| `:name=NAME` after the file | the language | What players show in the menu. |
+| `:sdh`, `:forced` after the file | off | Marks the track for the hard of hearing, or as forced. |
+| `--default LANG\|none` | `none` | The one track that is on when the file opens. `none` also switches off a track the source had on. |
+| `--source-subtitles keep\|drop` | `keep` | The source's own subtitle tracks, ahead of the new ones. |
+| `--allow-empty` | off | Writes a track for a file with no cues, else E465. |
+
+The output is `.mp4`, `.m4v`, `.mov` or `.mkv`. MP4 and MOV get 3GPP
+timed text (`tx3g`) and have the index ahead of the media data; MKV gets
+SubRip text. The source is any of these, a fragmented MP4 or a WebM.
+From MP4 or MOV to either, rotation, colour and HDR data, edit lists,
+codec tags, timecode and chapters stay as they are. What has no place in
+the output is named in W463; a codec that has none is E460.
+
+- Cue time 0 is the first frame shown, as with `--burn`.
+- Bold, italic and underline are kept; other markup and positions are
+  removed (W461).
+- Overlapping cues share a sample in MP4 and MOV (W460); MKV stores them
+  as they are.
+- Subtitle files must be UTF-8.
+- `--burn` and options that imply an encode are refused (E462).
+
+Limits:
+
+- MKV counts time in milliseconds, so timestamps move by up to one on
+  the way in or out of it. It has no edit list: what a source's edit
+  list hides at the start is shown, and W463 says so.
+- VP9, AV1, Opus and FLAC are not written to `.mov`.
+- `--source-subtitles drop` removes the tracks from an MP4 or MOV; the
+  bytes of their text stay in the media data with nothing pointing at
+  them.
+- MP4 to MP4 and MOV keep the subtitle text in one block ahead of the
+  media, not spread through it.
+- Web players and most social platforms ignore these tracks; use
+  `--burn` there.
+- The layout follows what HandBrake and ffmpeg write. It has been
+  checked with ffmpeg, not in QuickTime Player, iOS, Windows or TV
+  players.
 
 ## Targets
 

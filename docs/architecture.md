@@ -291,6 +291,13 @@ the source rather than treating a set field as a change.
   measured first is measured on a pass before the blocks go out.
 - Subtitle tracks never touch the picture: cues become text packets on
   their own stream in the container's text codec, interleaved by time.
+- `subtitles --embed` builds no timeline (`geneva-media/src/embed/`).
+  MP4 or MOV to either: the index is read, the text tracks are added to
+  it, chunk offsets are moved, and the media data is copied as it lies,
+  with no media library involved. Every other pair goes packet by packet
+  through the libraries (`codecs/remux.rs`); an MP4 or MOV made that way
+  gets its tracks from the same code afterwards, and the index is moved
+  to the front in place. Memory holds the index and one block.
 - `AssetSource` resolves `assets.<id>.src` under one root; validation
   has already rejected absolute paths and `..`. One decoder is kept open
   per asset so sequential frames decode once.

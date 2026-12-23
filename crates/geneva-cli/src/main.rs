@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod embed;
 mod farm;
 mod guide;
 mod media;
@@ -106,7 +107,8 @@ enum Command {
     Overlay(OverlayArgs),
     /// Extract, remove, replace or mix a video's audio.
     Audio(AudioArgs),
-    /// Attach subtitle files as streams, or extract a subtitle stream.
+    /// Add subtitle files as tracks, draw one into the picture, or extract
+    /// a subtitle stream.
     Subtitles(SubtitlesArgs),
     /// List the destinations `--for` knows and what each one implies.
     Targets,
@@ -581,20 +583,39 @@ struct AudioArgs {
 #[derive(Args)]
 #[command(group = clap::ArgGroup::new("operation")
     .required(true)
-    .args(["extract", "add", "burn"]))]
+    .multiple(true)
+    .args(["extract", "add", "burn", "embed"]))]
 struct SubtitlesArgs {
     /// Input file.
     input: PathBuf,
-    /// Output file: a video file for --add, or a .srt or .vtt file for
-    /// --extract.
+    /// Output file: a video file for --embed, --add and --burn, or a .srt
+    /// or .vtt file for --extract.
     #[arg(short, long, value_name = "FILE")]
     output: PathBuf,
     /// Write one subtitle stream of the input to a subtitle file.
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["add", "embed"])]
     extract: bool,
     /// Which subtitle stream to extract, counting from 0.
     #[arg(long, default_value_t = 0, requires = "extract")]
     track: usize,
+    /// Subtitle file (.srt or .vtt) to add as a track the viewer can
+    /// switch on, with every stream of the input copied and none decoded;
+    /// repeatable. LANG is a BCP 47 tag; after the file, :name=NAME names
+    /// the track, :sdh marks it for the hard of hearing and :forced as
+    /// always shown.
+    #[arg(long, value_name = "[LANG=]FILE", conflicts_with = "add")]
+    embed: Vec<String>,
+    /// Which --embed or source subtitle track is on when the file opens:
+    /// a language, or none (the default).
+    #[arg(long, value_name = "LANG|none", requires = "embed")]
+    default: Option<String>,
+    /// What --embed does with subtitle tracks the input already has.
+    #[arg(long, value_enum, default_value = "keep", requires = "embed")]
+    source_subtitles: embed::SourceSubtitles,
+    /// With --embed: write a track for a file with no cues instead of
+    /// refusing it.
+    #[arg(long, requires = "embed")]
+    allow_empty: bool,
     /// Subtitle file (.srt or .vtt) to attach as a stream; repeatable.
     #[arg(long, value_name = "FILE")]
     add: Vec<PathBuf>,
@@ -1064,6 +1085,19 @@ fn run(cli: Cli) -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Command::Subtitles(args) => {
+            if !args.embed.is_empty() {
+                let options = embed::Options {
+                    input: &args.input,
+                    output: &args.output,
+                    files: &args.embed,
+                    default: args.default.as_deref(),
+                    source_subtitles: args.source_subtitles,
+                    allow_empty: args.allow_empty,
+                    burn: args.burn.is_some(),
+                    encode: &args.encode,
+                };
+                return embed::run(&options, cli.format);
+            }
             if args.extract {
                 let cues = media::read_subtitles(&args.input, args.track)?;
                 let ext = args
@@ -1111,7 +1145,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 return run_verb(&compiled, &args.output, &args.encode, cli.format);
             }
             if args.add.is_empty() {
-                anyhow::bail!("give --add FILE, --burn FILE or --extract");
+                anyhow::bail!("give --embed FILE, --add FILE, --burn FILE or --extract");
             }
             if args.language.len() > args.add.len() {
                 anyhow::bail!("more --language values than --add files");

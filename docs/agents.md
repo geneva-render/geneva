@@ -81,6 +81,7 @@ What each command adds to those three keys:
 | `frame` on a timeline | `output`, `content_type`, `time`, `frame`, `width`, `height` |
 | `frame` on a media file | as for `outputs`, with one entry |
 | `subtitles --extract` | `output`, `content_type`, `cues` |
+| `subtitles --embed` | `output`, `content_type`, `mode`, `bytes`, `duration`, `seconds`, `peak_memory`, `streams` (`index`, `kind`, `codec` of each copied), `subtitles` (for each track `index`, `file`, `language`, `name`, `default`, `sdh`, `forced`, `cues_read`, `cues_written`, `samples`, `warnings`) |
 | `probe` | the media description itself, not this envelope |
 
 `mode` says how the picture was made:
